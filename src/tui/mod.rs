@@ -16,7 +16,7 @@ mod app;
 mod clipboard;
 mod render;
 mod style;
-use app::{App, Mode};
+use app::{char_to_byte_index, App, Mode};
 use render::render;
 
 const POLL_INTERVAL: Duration = Duration::from_millis(100);
@@ -106,7 +106,7 @@ fn event_loop(
                             });
                         }
                     }
-                    KeyCode::Tab | KeyCode::Right => {
+                    KeyCode::Tab => {
                         if let Some(command) = app.selected_command() {
                             return Ok(PickResult {
                                 action: PickAction::Insert,
@@ -114,15 +114,24 @@ fn event_loop(
                             });
                         }
                     }
-                    KeyCode::Left => app.enter_note_mode(),
+                    KeyCode::Left => app.move_query_cursor_left(),
+                    KeyCode::Right if !app.move_query_cursor_right() => {
+                        if let Some(command) = app.selected_command() {
+                            return Ok(PickResult {
+                                action: PickAction::Insert,
+                                command: Some(command.to_owned()),
+                            });
+                        }
+                    }
+                    KeyCode::Char('e') if key.modifiers.contains(KeyModifiers::CONTROL) => {
+                        app.enter_note_mode();
+                    }
                     KeyCode::Backspace if key.modifiers.contains(KeyModifiers::SHIFT) => {
                         app.request_delete();
                     }
                     KeyCode::Backspace => app.remove_query_char(),
                     KeyCode::Char(character) if !key.modifiers.contains(KeyModifiers::CONTROL) => {
-                        app.notice = None;
-                        app.query.push(character);
-                        app.refresh();
+                        app.insert_query_char(character);
                     }
                     KeyCode::Char('c') if key.modifiers.contains(KeyModifiers::CONTROL) => {
                         return Ok(PickResult::cancel());
@@ -201,13 +210,6 @@ fn event_loop(
             _ => {}
         }
     }
-}
-
-fn char_to_byte_index(text: &str, char_index: usize) -> usize {
-    text.char_indices()
-        .nth(char_index)
-        .map(|(index, _)| index)
-        .unwrap_or(text.len())
 }
 
 #[cfg(test)]

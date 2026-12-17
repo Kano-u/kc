@@ -11,10 +11,9 @@ use super::style::{command_line, CHROME, COMMAND};
 const MARKER: Color = COMMAND;
 const NOTE_SAVE_HINT: &str = "↵ 保存";
 const CURSOR: &str = "❯ ";
-// Nerd Font 图标：备注用铅笔、复制用叠页、删除用垃圾桶。
-const TOOLBAR_NOTE: &str = "\u{f044} 备注";
-const TOOLBAR_COPY: &str = "\u{f0c5} 复制";
-const TOOLBAR_DELETE: &str = "\u{f014} 删除";
+const TOOLBAR_NOTE: &str = "备注";
+const TOOLBAR_COPY: &str = "复制";
+const TOOLBAR_DELETE: &str = "删除";
 const TOOLBAR_GAP: u16 = 2;
 
 pub(super) fn render(frame: &mut ratatui::Frame, app: &mut App) {
@@ -189,14 +188,8 @@ fn render_prompt(frame: &mut ratatui::Frame, app: &App, area: Rect) {
         prompt_area,
     );
 
-    let (query, cursor) = if app.query.is_empty() {
-        (Line::default(), 0)
-    } else {
-        let visible = clip_left(&app.query, text_area.width.saturating_sub(1));
-        let cursor = text_width(&visible);
-        (Line::from(Span::raw(visible)), cursor)
-    };
-    frame.render_widget(query, text_area);
+    let (visible, cursor) = visible_text(&app.query, app.query_cursor, text_area.width);
+    frame.render_widget(Line::from(Span::raw(visible)), text_area);
     frame.set_cursor_position(Position {
         x: (text_area.x + cursor).min(text_area.right().saturating_sub(1)),
         y: text_area.y,
@@ -247,7 +240,7 @@ fn render_note_modal(frame: &mut ratatui::Frame, app: &mut App) {
         rows[0],
     );
 
-    let (visible, cursor) = visible_note(&app.note, app.note_cursor, rows[1].width);
+    let (visible, cursor) = visible_text(&app.note, app.note_cursor, rows[1].width);
     frame.render_widget(Paragraph::new(visible), rows[1]);
     frame.set_cursor_position(Position {
         x: (rows[1].x + cursor).min(rows[1].right().saturating_sub(1)),
@@ -346,7 +339,7 @@ fn clip_left(text: &str, width: u16) -> String {
 }
 
 /// 返回可视文本和光标在其中的列位置。
-fn visible_note(text: &str, cursor: usize, width: u16) -> (String, u16) {
+fn visible_text(text: &str, cursor: usize, width: u16) -> (String, u16) {
     if width == 0 {
         return (String::new(), 0);
     }
@@ -449,7 +442,7 @@ mod tests {
         // 最旧命令在上，最新命令紧贴输入行。
         assert_eq!(
             lines[0],
-            "\u{f044} 备注  \u{f0c5} 复制  \u{f014} 删除".to_owned()
+            "备注  复制  删除".to_owned()
         );
         assert_eq!(lines[1], "─".repeat(50));
         assert_eq!(lines[2], "uv run h.py".to_owned(), "{lines:?}");

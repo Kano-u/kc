@@ -29,6 +29,13 @@ fn matches_query(command: &str, note: Option<&str>, query: &str, notes_only: boo
         || note.is_some_and(|note| note.to_lowercase().contains(query))
 }
 
+pub(super) fn char_to_byte_index(text: &str, char_index: usize) -> usize {
+    text.char_indices()
+        .nth(char_index)
+        .map(|(index, _)| index)
+        .unwrap_or(text.len())
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Mode {
     Search,
@@ -49,6 +56,7 @@ pub(super) struct App<'a> {
     pub(super) selected: usize,
     pub(super) scroll_offset: usize,
     pub(super) query: String,
+    pub(super) query_cursor: usize,
     pub(super) mode: Mode,
     pub(super) note: String,
     pub(super) note_cursor: usize,
@@ -73,6 +81,7 @@ impl<'a> App<'a> {
             selected: 0,
             scroll_offset: 0,
             query: query.to_owned(),
+            query_cursor: query.chars().count(),
             mode: Mode::Search,
             note: String::new(),
             note_cursor: 0,
@@ -150,10 +159,36 @@ impl<'a> App<'a> {
         true
     }
 
+    pub(super) fn insert_query_char(&mut self, character: char) {
+        let index = char_to_byte_index(&self.query, self.query_cursor);
+        self.query.insert(index, character);
+        self.query_cursor += 1;
+        self.notice = None;
+        self.refresh();
+    }
+
     pub(super) fn remove_query_char(&mut self) {
-        if self.query.pop().is_some() {
-            self.notice = None;
-            self.refresh();
+        if self.query_cursor == 0 {
+            return;
+        }
+        let index = char_to_byte_index(&self.query, self.query_cursor - 1);
+        self.query.remove(index);
+        self.query_cursor -= 1;
+        self.notice = None;
+        self.refresh();
+    }
+
+    pub(super) fn move_query_cursor_left(&mut self) {
+        self.query_cursor = self.query_cursor.saturating_sub(1);
+    }
+
+    /// Returns false when the cursor is already at the end of the query.
+    pub(super) fn move_query_cursor_right(&mut self) -> bool {
+        if self.query_cursor < self.query.chars().count() {
+            self.query_cursor += 1;
+            true
+        } else {
+            false
         }
     }
 
@@ -397,6 +432,37 @@ mod tests {
         app.remove_query_char();
         assert_eq!(app.query, "git");
         assert_eq!(app.filtered, vec!["git status", "git switch"]);
+    }
+
+    #[test]
+    fn edits_the_query_at_the_cursor() {
+        let history = vec!["git status".to_owned()];
+        let mut notes = NoteStore::default();
+        let mut app = App::new(&history, &mut notes, "git s");
+        app.move_query_cursor_left();
+        app.insert_query_char('x');
+        assert_eq!(app.query, "git xs");
+        assert_eq!(app.query_cursor, 5);
+
+        app.remove_query_char();
+        assert_eq!(app.query, "git s");
+        assert_eq!(app.query_cursor, 4);
+    }
+
+    #[test]
+    fn query_cursor_moves_within_bounds() {
+        let history = vec!["dir".to_owned()];
+        let mut notes = NoteStore::default();
+        let mut app = App::new(&history, &mut notes, "ab");
+        assert!(!app.move_query_cursor_right(), "末尾右移应返回 false");
+        assert_eq!(app.query_cursor, 2);
+
+        app.move_query_cursor_left();
+        app.move_query_cursor_left();
+        app.move_query_cursor_left();
+        assert_eq!(app.query_cursor, 0, "左移应停在开头");
+        assert!(app.move_query_cursor_right());
+        assert_eq!(app.query_cursor, 1);
     }
 
     #[test]
